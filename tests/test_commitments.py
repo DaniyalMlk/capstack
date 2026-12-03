@@ -160,6 +160,33 @@ class TestWhatCountsAsDrawn:
         assert plain.undrawn_at(ZERO, period=1) == ZERO
 
 
+class TestNamingThePeriod:
+    """``index`` and ``period`` are two spellings of one question."""
+
+    def test_an_index_is_the_period_one_after_it(self) -> None:
+        # Across the availability window and past it, so both answers -- the
+        # capacity left and the nothing after it lapses -- are reached by index.
+        drawn = facility(availability=2, maturity=4)
+        answers = []
+        for index in range(5):
+            by_index = drawn.undrawn_at(money(120), index)
+            assert by_index == drawn.undrawn_at(money(120), period=index + 1)
+            assert by_index == drawn.undrawn_at(money(120), index, period=index + 1)
+            answers.append(by_index)
+        assert answers == [money(80), money(80), ZERO, ZERO, ZERO]
+
+    def test_naming_neither_asks_about_the_first_period(self) -> None:
+        drawn = facility()
+        assert drawn.undrawn_at(money(120)) == drawn.undrawn_at(money(120), period=1)
+
+    def test_two_names_for_different_periods_are_refused(self) -> None:
+        # The index used to be dropped without a word: index 3 with period 1
+        # answered for period 1, where the commitment is still open.
+        drawn = facility(availability=2)
+        with pytest.raises(ValueError, match="index 3 is period 4, not period 1"):
+            drawn.undrawn_at(money(120), 3, period=1)
+
+
 class TestTheTickingFee:
     def rows(self, **kwargs: object) -> DebtSchedule:
         return run(facility(**kwargs))

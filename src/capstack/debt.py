@@ -357,7 +357,9 @@ class Tranche:
             return False
         return self.availability is None or period <= self.availability
 
-    def undrawn_at(self, drawn: Money, index: int = 0, *, period: int | None = None) -> Money:
+    def undrawn_at(
+        self, drawn: Money, index: int | None = None, *, period: int | None = None
+    ) -> Money:
         """Commitment not yet available to the borrower, given what is ``drawn``.
 
         What ``drawn`` means differs by instrument, and the difference is the
@@ -372,8 +374,23 @@ class Tranche:
         A matured facility has no commitment left, and neither has one whose
         availability period has run — which is what stops a ticking fee being
         charged for the rest of a hold on capacity nobody can take down.
+
+        The period can be named two ways: ``index``, zero-based like a grid
+        position, or ``period``, one-based like every period number a caller
+        reads. Naming neither asks about the first period. Naming both is
+        accepted only when they agree -- an index of 3 with a period of 1
+        used to answer for period 1 and drop the index without a word.
         """
-        at = index + 1 if period is None else period
+        if index is not None and period is not None and period != index + 1:
+            raise ValueError(
+                f"{self.name}: index {index} is period {index + 1}, not period {period}"
+            )
+        if period is not None:
+            at = period
+        elif index is not None:
+            at = index + 1
+        else:
+            at = 1
         if not self.has_commitment or not self.available_at(at):
             return ZERO
         return self.commitment - drawn
