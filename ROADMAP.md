@@ -574,3 +574,27 @@ first was hiding two types.
       private class inside `brent_root`'s callback, and the probe made blind
       again, each confirmed to fail first
 
+
+## Phase 26 — Supply read off the callable, and the saving off the hold
+
+Phase 20's gate counted an option as chosen if its parameter's *name* was
+supplied anywhere, so a default forwarded down the engine and the same name
+passed to another callable both read as a caller choosing. Keyed on the owner,
+twenty options had only ever run at their defaults. Choosing the eight of the
+levered solve found two defects in it.
+
+- [x] Supply resolved per owning callable, by keyword and positionally, each
+      positional argument against its own owner's signature — the table was
+      keyed on the bare name, so the eleven `of` classmethods shared one
+- [x] A forward is a *defaulted* parameter of the enclosing function passed on;
+      a local of the same name, or a required parameter, is a choice; a keyword
+      reaching a callable through a helper's `**kwargs` is a choice of it
+- [x] The rules tested against source written for each, and the outstanding
+      set pinned exactly, so it can only shrink
+- [x] A period's saving measured against the hold with no interest, not against
+      the period from the levered loss pool: at eight turns and a 14% coupon the
+      rows reported 116.51 of a saving the cash flow was credited 253.44
+- [x] A pool of interest carried into the solve deducted rather than refused by
+      the check that the policy agrees with the case
+- [x] Every option of the levered solve chosen once, with a value that moves
+      the result, and both fixes confirmed to fail first

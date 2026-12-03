@@ -405,7 +405,7 @@ def test_the_naive_saving_overstates_it_when_the_period_is_already_sheltered() -
     assert row.naive_shield == money("10")
 
 
-def test_the_saving_is_never_more_than_the_naive_figure() -> None:
+def test_the_saving_is_never_more_than_the_naive_figure_over_the_hold() -> None:
     schedule = levered_tax_schedule(
         ebitda=[money("100"), money("40"), money("250"), money("-10"), money("300")],
         ebit=[money("80"), money("20"), money("220"), money("-30"), money("260")],
@@ -413,8 +413,6 @@ def test_the_saving_is_never_more_than_the_naive_figure() -> None:
         policy=policy(limit=InterestLimit.of()),
         opening_carryforward="30",
     )
-    for p in schedule:
-        assert p.shield <= p.naive_shield
     assert schedule.total_shield <= schedule.total_naive_shield
     assert schedule.total_shield == schedule.total_cash_tax_unlevered - schedule.total_cash_tax
 
@@ -540,3 +538,49 @@ def test_the_figures_are_exact_decimals_not_floats() -> None:
     assert isinstance(row.cash_tax, Decimal)
     assert row.taxable_income == money("46.67")
     assert row.cash_tax == money("11.6675")
+
+
+def test_a_loss_the_interest_makes_saves_its_tax_in_a_later_period() -> None:
+    """Period by period the naive figure is not a bound, and should not be.
+
+    The first period earns nothing and pays 100 of interest, so the interest
+    makes a loss of 100 that saves nothing now. The second earns 100 and pays
+    no interest. With no interest at all it would pay 25; levered, the pool
+    shelters 80 of it and it pays 5. The 20 between them is what the interest
+    bought, saved in a period whose own deduction is nil.
+
+    Measured from the levered pool, as each period once was, the second
+    period's counterfactual inherits the interest's loss too, pays 5 itself,
+    and the 20 is nobody's saving.
+    """
+    schedule = levered_tax_schedule(
+        ebitda=[money("0"), money("100")],
+        ebit=[money("0"), money("100")],
+        cash_interest=[money("100"), money("0")],
+        policy=policy(),
+    )
+    first, second = schedule
+    assert first.shield == ZERO
+    assert first.closing_carryforward == money("100")
+    assert second.naive_shield == ZERO
+    assert second.cash_tax_unlevered == money("25")
+    assert second.cash_tax == money("5")
+    assert second.shield == money("20")
+    assert schedule.total_shield == money("20")
+    assert schedule.total_shield <= schedule.total_naive_shield
+
+
+def test_the_rows_sum_to_the_saving_on_a_hold_the_interest_keeps_in_loss() -> None:
+    # Every period a loss, so the structure pays no tax at all and has saved
+    # the whole of what the case with no interest pays. Before the
+    # counterfactual rolled its own pool, the rows here summed to 38.50 of 92.50.
+    schedule = levered_tax_schedule(
+        ebitda=[money("100")] * 3,
+        ebit=[money("100"), money("120"), money("150")],
+        cash_interest=[money("200"), money("200"), money("200")],
+        policy=policy(),
+    )
+    assert schedule.total_cash_tax == ZERO
+    unlevered = sum((money(e) * money("0.25") for e in ("100", "120", "150")), ZERO)
+    assert schedule.total_cash_tax_unlevered == unlevered
+    assert sum((p.shield for p in schedule), ZERO) == unlevered

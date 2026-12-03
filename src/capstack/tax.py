@@ -53,7 +53,7 @@ or the other.
 from __future__ import annotations
 
 from collections.abc import Callable, Iterator, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import Enum
 
 from .debt import CapitalStructure, DebtSchedule
@@ -283,9 +283,11 @@ class LeveredTaxPeriod:
     taxable_after_relief: Money
     cash_tax: Money
     closing_carryforward: Money
-    #: What this period would have paid with no interest deduction at all, from
-    #: the same opening loss pool. Carried rather than derived because it is the
-    #: only honest way to state the saving; see :attr:`shield`.
+    #: What this period would have paid had the hold carried no interest at
+    #: all. In a schedule that is the period reached by the no-interest case,
+    #: from *that* case's loss pool; computed alone, with one opening pool,
+    #: the two are the same thing. Carried rather than derived because it is
+    #: the only honest way to state the saving; see :attr:`shield`.
     cash_tax_unlevered: Money
     #: The rate the period was taxed at, kept so :attr:`naive_shield` can be
     #: stated without dividing a tax by an income that may be zero.
@@ -307,7 +309,11 @@ class LeveredTaxPeriod:
         tax on the profit and nothing on the rest of itself, and a deduction
         taken in a period already sheltered by relief saves a fraction of the
         rate. So the saving is the difference against the same period computed
-        with no deduction from the same opening pool, which is exact.
+        with no deduction, which is exact -- provided "with no deduction" means
+        no deduction *in any period*. A loss the interest makes joins the pool
+        and shelters later periods; a counterfactual that started each period
+        from that pool would carry the interest's loss forward too, and the
+        relief it gives later would be nobody's saving.
         """
         return self.cash_tax_unlevered - self.cash_tax
 
@@ -315,9 +321,14 @@ class LeveredTaxPeriod:
     def naive_shield(self) -> Money:
         """Deduction times rate: what a model that stops at the interest line books.
 
-        Kept so the two can be compared rather than argued about. It is an upper
-        bound on :attr:`shield`, and the gap between them is the saving such a
-        model books and never receives.
+        Kept so the two can be compared rather than argued about. Over the hold
+        it is an upper bound on the saving, and the gap between the totals is
+        what such a model books and never receives: taking a unit of income out
+        of any period takes at most a unit of taxed income out of the hold.
+
+        Period by period it is not a bound. Interest that makes a loss saves its
+        tax later, through the pool, in a period that may carry no interest of
+        its own -- where this figure is nil and :attr:`shield` is not.
         """
         return self.deduction.deductible * self.rate
 
@@ -544,9 +555,10 @@ def levered_tax(
     taxable_income = ebit - deduction.deductible
     relief = _apply_relief(taxable_income, opening_carryforward, policy)
 
-    # The same period with nothing deducted, from the same opening pool. This is
-    # the counterfactual the saving is measured against, and it is the figure
-    # the operating layer already computes for itself.
+    # The same period with nothing deducted, from the same opening pool. For a
+    # period computed alone that is the counterfactual; a schedule replaces it
+    # with the period the no-interest case actually reaches, whose pool the
+    # interest never touched.
     unlevered = _apply_relief(ebit, opening_carryforward, policy)
 
     return LeveredTaxPeriod(
@@ -591,6 +603,15 @@ def levered_tax_schedule(
 
     pool = money(opening_carryforward)
     disallowed = money(opening_disallowed_interest)
+    # The counterfactual's own loss pool, rolled beside the levered one. A
+    # period's saving is measured against the hold with no interest at all,
+    # which reaches each period with *its* pool, not with the pool the interest
+    # built. Read off the levered pool instead, a loss the interest made shows
+    # up in the counterfactual too, and the relief it gives in later periods is
+    # credited to nobody: at eight turns and a 14% coupon, where every period
+    # is a loss and no tax is paid at all, the rows summed to 116.51 of a saving
+    # that was 253.44 -- the whole of the case's tax.
+    unlevered_pool = pool
     rows: list[LeveredTaxPeriod] = []
     for i, key in enumerate(keys):
         row = levered_tax(
@@ -603,6 +624,9 @@ def levered_tax_schedule(
             opening_disallowed_interest=disallowed,
             policy=policy,
         )
+        unlevered = _apply_relief(ebit[i], unlevered_pool, policy)
+        row = replace(row, cash_tax_unlevered=unlevered.cash_tax)
+        unlevered_pool = unlevered.closing_carryforward
         pool = row.closing_carryforward
         disallowed = row.deduction.carried_out
         rows.append(row)
@@ -682,8 +706,10 @@ class LeveredSolution:
 def _shield_series(model: OperatingModel, tax: LeveredTaxSchedule) -> list[Money]:
     """The saving per period, measured against the operating case's own tax line.
 
-    Not against the tax layer's internal counterfactual. The two agree — that
-    is checked before the solve starts — but the unlevered free cash flow the
+    Not against the tax layer's internal counterfactual. The two agree -- the
+    zero-interest check before the solve fixes the counterfactual to the case's
+    line, and the schedule rolls that counterfactual's own loss pool so it stays
+    the case's line once interest has made a loss -- but the unlevered free cash flow the
     saving is added to was struck net of the *model's* figure, so the model's
     figure is the one the adjustment has to be measured from or the cash flow
     double-counts the difference between them.
@@ -722,6 +748,16 @@ def solve_levered(
     it is handed fails that check and is refused, because the saving credited to
     the cash flow is a difference against that line and measuring it off a
     different base would quietly misstate every period.
+
+    That check runs *without* ``opening_disallowed_interest``. It compares the
+    policy with the operating case on the attributes the case has -- its rate,
+    its loss limit, its own opening loss pool -- and an operating case has no
+    interest, so it has no pool of disallowed interest either. Run with the pool,
+    the counterfactual deducts interest the case cannot know about, disagrees
+    with it in the first period that has capacity, and refuses every positive
+    pool while telling a caller who did build the policy from the case to build
+    it from the case. The pool is the structure's own tax attribute, and what it
+    saves is part of the saving.
     """
     if max_iterations < 1:
         raise TaxPolicyError("a solve needs at least one iteration")
@@ -734,7 +770,6 @@ def solve_levered(
         cash_interest=[ZERO] * len(model),
         policy=policy,
         opening_carryforward=opening_carryforward,
-        opening_disallowed_interest=opening_disallowed_interest,
     )
     for period, row in zip(model, unlevered, strict=True):
         if row.cash_tax != period.tax.cash_tax:
