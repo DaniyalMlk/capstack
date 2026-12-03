@@ -598,3 +598,22 @@ levered solve found two defects in it.
       the check that the policy agrees with the case
 - [x] Every option of the levered solve chosen once, with a value that moves
       the result, and both fixes confirmed to fail first
+
+## Phase 27 — Periods that are not a year
+
+Seven of the options phase 26 found unchosen set a length of time: the five
+trailing windows' `months` and an acquired stream's `periods_per_year`. Every
+caller asked for twelve months and one period a year, so the code reading them
+had run on one value.
+
+- [x] Windows of three, six and twenty-four months on a quarterly grid, each
+      checked against the columns it covers rather than against another call;
+      a length that is not whole quarters shown never to be complete
+- [x] A six-month certification reading both the operating and the debt side
+      over the same two quarters, with the balance still read at the test date
+- [x] A window of no months refused where it is built: it opened on its own
+      closing date, held nothing, and every trailing sum over it was a silent 0
+- [x] An acquired stream on a quarterly grid ending each year where the annual
+      grid does, and reading each quarter's growth from its own year
+- [x] A year of no periods refused by name instead of raising the decimal
+      module's division by zero from inside the compounding

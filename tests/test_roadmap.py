@@ -143,7 +143,8 @@ def test_the_probe_reads_the_two_resolution_notes(roadmap: str) -> None:
     """The two resolution notes, forward, and the backward references after.
 
     Phase 24 names phases 12, 9 and 10; phase 25 names phase 22, whose check it
-    repairs; phase 26 names phase 20, whose gate it makes stricter.
+    repairs; phase 26 names phase 20, whose gate it makes stricter; phase 27
+    names phase 26, whose findings it works through.
     """
     assert cross_references(roadmap) == [
         (9, 10, True),
@@ -154,6 +155,7 @@ def test_the_probe_reads_the_two_resolution_notes(roadmap: str) -> None:
         (24, 10, False),
         (25, 22, False),
         (26, 20, False),
+        (27, 26, False),
     ]
 
 
