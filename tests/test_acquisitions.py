@@ -698,3 +698,57 @@ class TestAProgrammeComputedByHand:
         assert landed.turns_added is not None
         assert landed.turns_added > 0
         assert landed.debt_funded_share > money("0.7")
+
+
+class TestAStreamOnASubAnnualGrid:
+    """``periods_per_year``, chosen: the growth is annual and the grid is not.
+
+    The engine passes the grid's own figure, so the option ran -- but only from
+    inside its own module, and nothing had asked whether a stream on a
+    quarterly grid ends a year where the same stream on an annual one does.
+    """
+
+    GROWTH = Driver.of(["0.10", "0.20", "0.30"])
+
+    def test_four_quarters_reach_the_year_the_annual_grid_reaches_in_one(self) -> None:
+        # Bought at the end of the first year on each grid. Every quarter of
+        # the next year reads the second year's 20%, so four quarterly steps
+        # compound to it, as the annual grid's one step does.
+        annual = AcquiredStream.of(1, revenue=100, margin="0.2")
+        quarterly = AcquiredStream.of(4, revenue=100, margin="0.2")
+        assert annual.revenue_at(1, self.GROWTH) == money(120)
+        reached = quarterly.revenue_at(7, self.GROWTH, periods_per_year=4)
+        assert abs(reached - money(120)) < money("1e-28")
+        # And a year later, at the third year's rate.
+        later = quarterly.revenue_at(11, self.GROWTH, periods_per_year=4)
+        assert abs(later - annual.revenue_at(2, self.GROWTH)) < money("1e-28")
+
+    def test_a_quarter_grows_at_the_quarterly_equivalent_not_the_whole_rate(self) -> None:
+        stream = AcquiredStream.of(4, revenue=100, margin="0.2")
+        one = stream.revenue_at(4, self.GROWTH, periods_per_year=4)
+        assert money(104) < one < money(105)  # 1.2 ** 0.25 is about 1.0466
+        # One quarter is the fourth root of the year's growth, not a quarter of
+        # its rate and not the whole of it.
+        assert abs(one**4 - money(120) * money(100) ** 3) < money("1e-24")
+        assert one != money(105)
+
+    def test_a_stream_spanning_a_year_end_reads_each_quarters_own_year(self) -> None:
+        # Bought at the end of the first quarter: three quarters at 10%, then
+        # one at 20%.
+        stream = AcquiredStream.of(1, revenue=100, margin="0.2")
+        reached = stream.revenue_at(4, self.GROWTH, periods_per_year=4)
+        expected = money(100)
+        for rate in ("0.10", "0.10", "0.10", "0.20"):
+            expected *= (1 + money(rate)) ** money("0.25")
+        assert abs(reached - expected) < money("1e-28")
+
+    def test_ebitda_is_the_revenue_at_the_margin_plus_the_phased_synergy(self) -> None:
+        stream = AcquiredStream.of(
+            2, revenue=100, margin="0.2", synergies=8, synergy_phase_in=4
+        )
+        for index in range(2, 8):
+            revenue = stream.revenue_at(index, self.GROWTH, periods_per_year=4)
+            assert stream.ebitda_at(
+                index, self.GROWTH, periods_per_year=4
+            ) == revenue * money("0.2") + stream.synergies_at(index)
+        assert stream.ebitda_at(1, self.GROWTH, periods_per_year=4) == ZERO

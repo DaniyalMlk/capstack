@@ -575,8 +575,6 @@ class TestTheSupplyRule:
 #: assertion below becomes ``== []`` again.
 OUTSTANDING = frozenset(
     {
-        "AcquiredStream.ebitda_at(periods_per_year=)",
-        "AcquiredStream.revenue_at(periods_per_year=)",
         "AddOn.of(growth=)",
         "Rate(note=)",
         "Recapitalisation.of(label=)",
