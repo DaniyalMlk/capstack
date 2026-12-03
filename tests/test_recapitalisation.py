@@ -119,6 +119,23 @@ class TestTheEvent:
         with pytest.raises(RecapitalisationError, match="a contribution"):
             Recapitalisation.of(2, [Draw.of("TLB", 100)], from_cash=-5)
 
+    def test_a_label_names_the_event_where_it_lands_and_where_it_fails(self) -> None:
+        # The default names every recapitalisation alike; a deal with two needs
+        # to tell them apart in the schedule and in the message that refuses one.
+        schedule = run(
+            [
+                Recapitalisation.of(2, [Draw.of("TLB", 100)], label="First dividend"),
+                Recapitalisation.of(4, from_cash=10, label="Second dividend"),
+            ]
+        )
+        assert [r.label for r in schedule.recapitalisations] == [
+            "First dividend",
+            "Second dividend",
+        ]
+        assert Recapitalisation.of(2, from_cash=5).label == "Dividend recapitalisation"
+        with pytest.raises(RecapitalisationError, match=r"^Late dividend: period 9"):
+            run([Recapitalisation.of(9, [Draw.of("TLB", 100)], label="Late dividend")])
+
     def test_cash_alone_is_a_recapitalisation(self) -> None:
         """A dividend out of the balance sheet raises no debt but still pays out."""
         event = Recapitalisation.of(2, from_cash=25)

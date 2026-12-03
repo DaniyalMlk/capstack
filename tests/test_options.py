@@ -19,7 +19,11 @@ The second clause is the one that needs stating. A frozen dataclass this library
 ``CoverageTest.advisory``, the test that produced it fills it in — so a result
 type's defaults are not options and are not asked about. Which types are results
 is read off the source rather than judged: a type named in the return annotation
-of any public function or method in the package is a result. That rule is worth
+of any function or method in the package is a result -- private ones included,
+because a type the package builds and hands on is the package's answer whoever
+builds it. ``Rate`` is the case: exported, returned by nothing public, built
+only by ``outcome._rate``, and read as an offer of its ``note`` until private
+returns counted. Counting them reclassified that one type and no other. That rule is worth
 more than it looks. A first draft asked instead whether anything outside the
 declaring module constructs the type, and under it ``GeneralisedPareto`` and
 ``LossTail`` became bags of options because the tests build one by hand to feed
@@ -117,9 +121,11 @@ def _survey() -> tuple[list[Option], dict[str, Signature], set[str]]:
         def walk(node: ast.AST, prefix: str = "", module: Path = path) -> None:
             for child in ast.iter_child_nodes(node):
                 if isinstance(child, ast.FunctionDef | ast.AsyncFunctionDef):
+                    # Read before the privacy check: a private builder's return
+                    # type is still something the package hands back.
+                    _returned(child.returns, results)
                     if child.name.startswith("_"):
                         continue
-                    _returned(child.returns, results)
                     arguments = child.args
                     names = [a.arg for a in [*arguments.posonlyargs, *arguments.args]]
                     if names and names[0] in ("self", "cls"):
@@ -417,7 +423,7 @@ class TestTheSurveyItself:
             "npv_periodic(first_period_offset=)",
             "Grid.run(levered=)",
             "levered_schedule(opening_cash=)",
-            "Rate(note=)",
+            "contractual_profile(basis=)",
         ):
             assert certainly_an_option in named
 
@@ -431,6 +437,13 @@ class TestTheSurveyItself:
             assert returned in RESULTS
         named = {str(option) for option in OPTIONS}
         assert not [option for option in named if option.startswith("DebtPeriod(")]
+
+    def test_a_type_only_a_private_builder_returns_is_a_result(self) -> None:
+        # ``Rate`` reaches no caller through anything public, and nobody outside
+        # its module constructs one; ``outcome._rate`` builds every instance.
+        assert "Rate" in RESULTS
+        named = {str(option) for option in OPTIONS}
+        assert "Rate(note=)" not in named
 
     def test_a_positional_argument_counts_as_choosing(self) -> None:
         # brent_root's function and bracket are supplied positionally
@@ -568,25 +581,6 @@ class TestTheSupplyRule:
         assert unexercised_in([option], {("solve", "tolerance"): {Path("test.py")}}) == []
 
 
-#: The options supply keyed on the owner found unchosen, while each is chosen
-#: or deleted. Pinned exactly rather than as a ceiling: an option that joins
-#: fails, and so does one that is chosen and left here, so the set can only
-#: shrink and cannot hide a newcomer. When it is empty it is deleted, and the
-#: assertion below becomes ``== []`` again.
-OUTSTANDING = frozenset(
-    {
-        "AddOn.of(growth=)",
-        "Rate(note=)",
-        "Recapitalisation.of(label=)",
-        "Tranche.undrawn_at(index=)",
-        "contractual_profile(basis=)",
-    }
-)
-
-
 class TestEveryOptionIsChosenSomewhere:
     def test_none_is_left_only_ever_at_its_default(self) -> None:
-        assert sorted(set(_unexercised()) - OUTSTANDING) == []
-
-    def test_nothing_chosen_is_still_listed_as_outstanding(self) -> None:
-        assert sorted(OUTSTANDING - set(_unexercised())) == []
+        assert _unexercised() == []
