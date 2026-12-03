@@ -99,6 +99,27 @@ class TestTheContractualProfile:
         with pytest.raises(ValueError, match="at least one period"):
             contractual_profile(bullet(), 0)
 
+    def test_a_basis_other_than_face_scales_every_line_and_repays_itself(self) -> None:
+        # The face a facility's instalments are struck on is not always the
+        # face it closed at -- a delayed draw, or paper carried forward. Chosen
+        # at twice and at a quarter of face, the profile is the face's profile
+        # scaled, line by line, and still repays the whole of what it started on.
+        loan = fixed(
+            "TLB",
+            TrancheKind.TERM_LOAN,
+            100,
+            cash_rate="0.05",
+            amortisation=Driver.constant("0.10", 5),
+            maturity=6,
+        )
+        at_face = contractual_profile(loan, 5)
+        for basis, scale in ((money(200), money(2)), (money(25), money("0.25"))):
+            opening, principal = contractual_profile(loan, 5, basis=basis)
+            assert opening == [line * scale for line in at_face[0]]
+            assert principal == [line * scale for line in at_face[1]]
+            assert opening[0] == basis
+            assert sum(principal, ZERO) == basis
+
 
 class TestTheEffectiveRate:
     """Solved against an independent bisection, not against the engine."""

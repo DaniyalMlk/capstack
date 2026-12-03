@@ -591,7 +591,6 @@ OUTSTANDING = frozenset(
         "AddOn.of(growth=)",
         "Recapitalisation.of(label=)",
         "Tranche.undrawn_at(index=)",
-        "contractual_profile(basis=)",
     }
 )
 
