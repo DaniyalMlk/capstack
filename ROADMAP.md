@@ -617,3 +617,22 @@ had run on one value.
       grid does, and reading each quarter's growth from its own year
 - [x] A year of no periods refused by name instead of raising the decimal
       module's division by zero from inside the compounding
+
+## Phase 28 — The last options, and nothing outstanding
+
+The five options phase 26 left after the levered solve and the periods: one
+was the gate misreading a result as an offer, one answered a question two ways
+and silently preferred one, and three had simply never been chosen.
+
+- [x] A type that only a private builder returns read as a result: `Rate` is
+      exported, returned by nothing public, and its `note` is not an offer;
+      measured to reclassify that one type and no other
+- [x] A contractual profile on a basis other than face, the face's profile
+      scaled line by line and still repaying the whole basis
+- [x] `undrawn_at` given an index and a period that disagree refused, where it
+      used to answer for the period and drop the index without a word
+- [x] An add-on that grows at its own rate while the platform's line is
+      untouched, and a recapitalisation's label carried to the schedule and to
+      the message that refuses one
+- [x] The outstanding set empty and deleted, and the gate shown to turn red
+      when a choice is removed
