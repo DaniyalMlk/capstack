@@ -581,22 +581,6 @@ class TestTheSupplyRule:
         assert unexercised_in([option], {("solve", "tolerance"): {Path("test.py")}}) == []
 
 
-#: The options supply keyed on the owner found unchosen, while each is chosen
-#: or deleted. Pinned exactly rather than as a ceiling: an option that joins
-#: fails, and so does one that is chosen and left here, so the set can only
-#: shrink and cannot hide a newcomer. When it is empty it is deleted, and the
-#: assertion below becomes ``== []`` again.
-OUTSTANDING = frozenset(
-    {
-        "AddOn.of(growth=)",
-        "Recapitalisation.of(label=)",
-    }
-)
-
-
 class TestEveryOptionIsChosenSomewhere:
     def test_none_is_left_only_ever_at_its_default(self) -> None:
-        assert sorted(set(_unexercised()) - OUTSTANDING) == []
-
-    def test_nothing_chosen_is_still_listed_as_outstanding(self) -> None:
-        assert sorted(OUTSTANDING - set(_unexercised())) == []
+        assert _unexercised() == []

@@ -9,7 +9,7 @@ import pytest
 from capstack.debt import CapitalStructure, DebtSchedule, Tranche, TrancheKind
 from capstack.drivers import Driver
 from capstack.events import AddOn, AddOnError, BlendedEntry, Draw
-from capstack.money import ZERO, is_close, money
+from capstack.money import ZERO, Money, is_close, money
 from capstack.operating import (
     AcquiredStream,
     OperatingAssumptions,
@@ -761,3 +761,44 @@ class TestAStreamOnASubAnnualGrid:
                 stream.revenue_at(index, self.GROWTH, periods_per_year=bad)
             with pytest.raises(ValueError, match="a year holds at least one period"):
                 stream.ebitda_at(index, self.GROWTH, periods_per_year=bad)
+
+
+class TestAnAddOnsOwnGrowth:
+    """``AddOn.of(growth=)``: an acquired business need not grow like the platform."""
+
+    def project(self, growth: Driver | None) -> OperatingModel:
+        add_on = AddOn.of(2, ebitda=10, multiple=6, revenue=50, growth=growth)
+        return OperatingModel.project(
+            grid(),
+            assumptions(growth="0.10", margin="0.25"),
+            opening_revenue=200,
+            acquisitions=[add_on.stream(money("0.25"))],
+        )
+
+    def acquired(self, model: OperatingModel) -> list[Money]:
+        return [p.revenue - p.organic_revenue for p in model]
+
+    def test_left_unstated_it_grows_with_the_platform(self) -> None:
+        acquired = self.acquired(self.project(None))
+        assert acquired[:2] == [ZERO, ZERO]
+        assert acquired[2:] == [money(55), money("60.5"), money("66.55")]
+
+    def test_stated_it_grows_at_its_own_rate_and_the_platform_does_not_notice(
+        self,
+    ) -> None:
+        flat = self.project(Driver.constant("0", 5))
+        faster = self.project(Driver.constant("0.30", 5))
+        assert self.acquired(flat)[2:] == [money(50)] * 3
+        assert self.acquired(faster)[2:] == [money(65), money("84.5"), money("109.85")]
+        # The platform's own line is the same in all three.
+        unstated = self.project(None)
+        for model in (flat, faster):
+            assert [p.organic_revenue for p in model] == [
+                p.organic_revenue for p in unstated
+            ]
+
+    def test_the_stated_growth_reaches_the_stream_the_case_is_built_from(self) -> None:
+        growth = Driver.constant("0.30", 5)
+        add_on = AddOn.of(2, ebitda=10, multiple=6, revenue=50, growth=growth)
+        assert add_on.growth == growth
+        assert add_on.stream(money("0.25")).growth == growth
