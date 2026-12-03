@@ -748,6 +748,16 @@ def solve_levered(
     it is handed fails that check and is refused, because the saving credited to
     the cash flow is a difference against that line and measuring it off a
     different base would quietly misstate every period.
+
+    That check runs *without* ``opening_disallowed_interest``. It compares the
+    policy with the operating case on the attributes the case has -- its rate,
+    its loss limit, its own opening loss pool -- and an operating case has no
+    interest, so it has no pool of disallowed interest either. Run with the pool,
+    the counterfactual deducts interest the case cannot know about, disagrees
+    with it in the first period that has capacity, and refuses every positive
+    pool while telling a caller who did build the policy from the case to build
+    it from the case. The pool is the structure's own tax attribute, and what it
+    saves is part of the saving.
     """
     if max_iterations < 1:
         raise TaxPolicyError("a solve needs at least one iteration")
@@ -760,7 +770,6 @@ def solve_levered(
         cash_interest=[ZERO] * len(model),
         policy=policy,
         opening_carryforward=opening_carryforward,
-        opening_disallowed_interest=opening_disallowed_interest,
     )
     for period, row in zip(model, unlevered, strict=True):
         if row.cash_tax != period.tax.cash_tax:

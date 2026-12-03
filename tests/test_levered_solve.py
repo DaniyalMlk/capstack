@@ -411,3 +411,56 @@ def test_a_pik_margin_is_offered_to_the_cap_through_the_solve() -> None:
     # deducts less over the hold and pays more.
     assert waits.tax.total_interest_deducted < deducted.tax.total_interest_deducted
     assert waits.tax.total_cash_tax > deducted.tax.total_cash_tax
+
+
+# -- What the caller can choose ------------------------------------------
+
+
+def test_interest_carried_in_is_deducted_and_its_saving_reaches_the_cash() -> None:
+    """A pool of disallowed interest the structure arrives with.
+
+    Every positive pool used to be refused: the solve's check that the policy
+    agrees with the operating case ran with the pool, so the case "with no
+    interest at all" deducted interest the case cannot know about and failed
+    in the first period with capacity -- telling a caller who had built the
+    policy from the case to build it from the case.
+    """
+    a, model = case()
+    policy = TaxPolicy.from_assumptions(a)
+    without = levered_schedule(structure(model, "5.0"), model, policy=policy)
+    pool = money("10")
+    carried = levered_schedule(
+        structure(model, "5.0"), model, policy=policy, opening_disallowed_interest=pool
+    )
+    assert carried.tax.opening_disallowed_interest == pool
+    assert carried.tax.periods[0].deduction.carried_in == pool
+
+    gained = carried.total_shield - without.total_shield
+    # Never more than the rate on the pool: the saving frees cash, the cash
+    # repays debt, and the smaller balance earns less interest to deduct.
+    assert ZERO < gained < pool * money(TAX_RATE)
+    assert carried.schedule[-1].closing_debt < without.schedule[-1].closing_debt
+    # And the saving is the cash the solve credited, to within its residual.
+    credited = sum(
+        (flow - p.unlevered_free_cash_flow for flow, p in zip(carried.cash_flows, model, strict=True)),
+        ZERO,
+    )
+    assert abs(credited - carried.total_shield) <= carried.residual * len(model)
+
+
+def test_a_capped_structure_saves_the_same_on_any_pool_its_cap_cannot_absorb() -> None:
+    # At five turns on an EBITDA cap the hold has a little capacity left over --
+    # less than ten -- and whatever the pool holds beyond it waits behind the
+    # cap to exit. Ten and a hundred carried in save exactly the same.
+    a, model = case()
+    policy = TaxPolicy.from_assumptions(a, interest_limit=InterestLimit.of())
+    ten, hundred = (
+        levered_schedule(structure(model, "5.0"), model, policy=policy, opening_disallowed_interest=p)
+        for p in ("10", "100")
+    )
+    assert ten.total_shield == hundred.total_shield
+    assert ten.tax.closing_disallowed_interest > ZERO
+    # The other ninety waits, to the last place a 34-digit context keeps.
+    waited = hundred.tax.closing_disallowed_interest - ten.tax.closing_disallowed_interest
+    assert abs(waited - money("90")) < money("1e-25")
+

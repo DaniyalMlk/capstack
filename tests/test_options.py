@@ -587,7 +587,6 @@ OUTSTANDING = frozenset(
         "Tranche.undrawn_at(index=)",
         "contractual_profile(basis=)",
         "levered_schedule(opening_cash=)",
-        "levered_schedule(opening_disallowed_interest=)",
         "levered_schedule(opening_ebitda=)",
         "levered_tax_for_model(opening_carryforward=)",
         "levered_tax_for_model(opening_disallowed_interest=)",
