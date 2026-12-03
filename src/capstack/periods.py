@@ -248,6 +248,12 @@ def trailing_window(
     """
     if not periods:
         raise ValueError("a window needs at least one period")
+    if months < 1:
+        # Zero months opens the window on its own closing date, so no period
+        # lies inside it and every trailing sum over it is a silent zero -- a
+        # leverage test struck against no earnings at all, reported as a
+        # figure. Refused for the same reason a position off the grid is.
+        raise ValueError(f"a window is at least one month long, not {months}")
     if not -len(periods) <= position < len(periods):
         raise IndexError(f"period {position} is outside the {len(periods)} given")
     last = periods[position]

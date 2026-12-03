@@ -80,6 +80,13 @@ def test_a_length_that_is_not_whole_quarters_is_never_complete() -> None:
         assert not window.complete
 
 
+@pytest.mark.parametrize("months", [0, -6])
+def test_a_window_of_no_months_is_refused(months: int) -> None:
+    periods = list(PeriodGrid.build(CLOSE, YEARS, Frequency.QUARTERLY))
+    with pytest.raises(ValueError, match="at least one month"):
+        trailing_window(periods, 4, months)
+
+
 @pytest.mark.parametrize(("months", "columns", "_"), LENGTHS)
 def test_trailing_earnings_and_revenue_sum_the_columns_the_length_covers(
     months: int, columns: int, _: int
@@ -104,6 +111,13 @@ def test_two_years_are_two_consecutive_years() -> None:
         ) + model.trailing_ebitda(position - 4)
 
 
+def test_the_model_refuses_a_window_of_no_months() -> None:
+    model = quarterly()
+    for ask in (model.window, model.trailing_ebitda, model.trailing_revenue):
+        with pytest.raises(ValueError, match="at least one month"):
+            ask(5, months=0)
+
+
 def test_a_certification_over_six_months_reads_six_months_of_both_sides() -> None:
     model = quarterly()
     structure = CapitalStructure.of(
@@ -124,3 +138,6 @@ def test_a_certification_over_six_months_reads_six_months_of_both_sides() -> Non
     # The balance is a stock and is read at the test date whatever the window.
     assert half.debt == year.debt
     assert ZERO < half.ebitda < year.ebitda
+
+    with pytest.raises(ValueError, match="at least one month"):
+        Certification.assemble(position, rows, model, months=0)
