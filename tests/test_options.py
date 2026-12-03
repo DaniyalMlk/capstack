@@ -578,15 +578,10 @@ OUTSTANDING = frozenset(
         "AcquiredStream.ebitda_at(periods_per_year=)",
         "AcquiredStream.revenue_at(periods_per_year=)",
         "AddOn.of(growth=)",
-        "Certification.assemble(months=)",
-        "OperatingModel.trailing_ebitda(months=)",
-        "OperatingModel.trailing_revenue(months=)",
-        "OperatingModel.window(months=)",
         "Rate(note=)",
         "Recapitalisation.of(label=)",
         "Tranche.undrawn_at(index=)",
         "contractual_profile(basis=)",
-        "trailing_window(months=)",
     }
 )
 
