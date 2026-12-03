@@ -752,3 +752,12 @@ class TestAStreamOnASubAnnualGrid:
                 index, self.GROWTH, periods_per_year=4
             ) == revenue * money("0.2") + stream.synergies_at(index)
         assert stream.ebitda_at(1, self.GROWTH, periods_per_year=4) == ZERO
+
+    @pytest.mark.parametrize("bad", [0, -4])
+    def test_a_year_of_no_periods_is_refused(self, bad: int) -> None:
+        stream = AcquiredStream.of(2, revenue=100, margin="0.2")
+        for index in (0, 5):
+            with pytest.raises(ValueError, match="a year holds at least one period"):
+                stream.revenue_at(index, self.GROWTH, periods_per_year=bad)
+            with pytest.raises(ValueError, match="a year holds at least one period"):
+                stream.ebitda_at(index, self.GROWTH, periods_per_year=bad)

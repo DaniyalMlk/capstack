@@ -262,6 +262,12 @@ class AcquiredStream:
         rate rather than at the whole rate four times over. The growth entry is
         read by the year each elapsed period falls in.
         """
+        if periods_per_year < 1:
+            # Checked before anything else, so a stream not yet bought refuses
+            # it too rather than answering zero to a question it cannot ask.
+            raise ValueError(
+                f"{self.label}: a year holds at least one period, not {periods_per_year}"
+            )
         elapsed = self._elapsed(index)
         if elapsed <= 0:
             return ZERO
