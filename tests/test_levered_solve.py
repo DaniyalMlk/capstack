@@ -6,6 +6,7 @@ against each other — whether it converges, how fast, what it refuses, and the
 two results that are not what a reader would guess.
 """
 
+from collections.abc import Sequence
 from datetime import date
 
 import pytest
@@ -20,11 +21,13 @@ from capstack.tax import (
     EarningsBase,
     InterestLimit,
     LeveredSolution,
+    ScheduleRunner,
     TaxCircularityError,
     TaxPolicy,
     TaxPolicyError,
     levered_schedule,
     levered_tax_for_model,
+    solve_levered,
 )
 
 YEARS = 5
@@ -464,3 +467,143 @@ def test_a_capped_structure_saves_the_same_on_any_pool_its_cap_cannot_absorb() -
     waited = hundred.tax.closing_disallowed_interest - ten.tax.closing_disallowed_interest
     assert abs(waited - money("90")) < money("1e-25")
 
+
+def test_opening_cash_pays_the_bills_the_period_cannot() -> None:
+    # The sweep takes a share of each period's excess cash flow and never the
+    # balance, so cash the structure arrives with does nothing until a period
+    # cannot pay its interest. Then it is spent, and the shortfall falls by
+    # exactly what it had to spend.
+    a, model = case()
+    policy = TaxPolicy.from_assumptions(a)
+    deep = structure(model, "8.0", coupon="0.20")
+    none = levered_schedule(deep, model, policy=policy)
+    some = levered_schedule(deep, model, policy=policy, opening_cash="200")
+    assert none.schedule[0].funding_shortfall > money("150")
+    assert some.schedule[0].funding_shortfall == ZERO
+
+    def gap(solution: LeveredSolution) -> Money:
+        return sum((p.funding_shortfall for p in solution.schedule), ZERO)
+
+    assert abs((gap(none) - gap(some)) - money("200")) < money("1e-25")
+
+
+def test_opening_ebitda_sets_the_leverage_the_first_sweep_steps_on() -> None:
+    from capstack.debt import SweepGrid
+
+    a, model = case()
+    stepped = CapitalStructure.of(
+        [
+            Tranche.of(
+                "Term Loan B",
+                TrancheKind.TERM_LOAN,
+                model.entry_ebitda * 5,
+                cash_rate=COUPON,
+                swept=True,
+                floating=False,
+            )
+        ],
+        day_count=DayCount.ACT_365F,
+        sweep_grid=SweepGrid.of([("4.5", "1.0")], floor="0.25"),
+    )
+    policy = TaxPolicy.from_assumptions(a)
+    priced = levered_schedule(stepped, model, policy=policy)
+    # Priced on twice the EBITDA, the same debt certifies at 2.5x and the
+    # first test date sweeps at the floor.
+    richer = levered_schedule(stepped, model, policy=policy, opening_ebitda=model.entry_ebitda * 2)
+    assert priced.schedule[0].sweep_rate == money("1.0")
+    assert richer.schedule[0].sweep_rate == money("0.25")
+    assert richer.schedule[0].closing_debt > priced.schedule[0].closing_debt
+    # From the second period the trailing figure is the case's own, so the
+    # anchor stops mattering.
+    assert richer.schedule[1].sweep_rate == priced.schedule[1].sweep_rate
+
+
+def test_the_tax_pass_takes_both_pools_it_is_handed() -> None:
+    _, model = case()
+    interest = [money("40")] * len(model)
+    a, _ = case()
+    policy = TaxPolicy.from_assumptions(a)
+    bare = levered_tax_for_model(model, cash_interest=interest, policy=policy)
+    pooled = levered_tax_for_model(
+        model,
+        cash_interest=interest,
+        policy=policy,
+        opening_carryforward="100",
+        opening_disallowed_interest="20",
+    )
+    assert pooled.opening_carryforward == money("100")
+    assert pooled.periods[0].deduction.carried_in == money("20")
+    assert pooled.total_cash_tax < bare.total_cash_tax
+    # The loss pool is the counterfactual's too, so it is not part of the
+    # saving; the interest carried in is the structure's alone, so it is.
+    assert pooled.total_cash_tax_unlevered < bare.total_cash_tax_unlevered
+    assert pooled.total_shield > bare.total_shield
+
+
+def _runner(model: OperatingModel, turns: str) -> ScheduleRunner:
+    """A schedule run the way a deal with events builds one for the solve."""
+    from capstack.debt import DebtSchedule
+
+    built = structure(model, turns)
+    ebitda = [model.trailing_ebitda(i) for i in range(len(model))]
+
+    def run(flows: Sequence[Money]) -> DebtSchedule:
+        return DebtSchedule.run(
+            built,
+            [p.period for p in model],
+            flows,
+            ebitda=ebitda,
+            opening_ebitda=model.entry_ebitda,
+        )
+
+    return run
+
+
+def test_the_solve_itself_answers_to_its_own_tolerance() -> None:
+    a, model = case()
+    policy = TaxPolicy.from_assumptions(a)
+    tight = solve_levered(
+        model=model, run=_runner(model, "5.0"), policy=policy, tolerance="0.00000001"
+    )
+    loose = solve_levered(model=model, run=_runner(model, "5.0"), policy=policy, tolerance="1")
+    assert tight.iterations > loose.iterations
+    assert tight.residual <= money("0.00000001") < loose.residual <= money("1")
+    # The entry point that builds its own runner reaches the same fixed point.
+    assert tight.total_shield == levered_schedule(
+        structure(model, "5.0"), model, policy=policy, tolerance="0.00000001"
+    ).total_shield
+
+
+def test_the_solve_itself_stops_at_its_own_ceiling() -> None:
+    a, model = case()
+    policy = TaxPolicy.from_assumptions(a)
+    settled = solve_levered(model=model, run=_runner(model, "5.0"), policy=policy)
+    assert settled.iterations > 2
+    with pytest.raises(TaxCircularityError) as exc:
+        solve_levered(
+            model=model,
+            run=_runner(model, "5.0"),
+            policy=policy,
+            max_iterations=settled.iterations - 1,
+        )
+    assert f"in {settled.iterations - 1} passes" in str(exc.value)
+    # One more pass than it needed is enough, and changes nothing.
+    again = solve_levered(
+        model=model,
+        run=_runner(model, "5.0"),
+        policy=policy,
+        max_iterations=settled.iterations,
+    )
+    assert again.total_shield == settled.total_shield
+
+
+def test_the_solve_itself_takes_a_pool_of_interest_carried_in() -> None:
+    a, model = case()
+    policy = TaxPolicy.from_assumptions(a)
+    direct = solve_levered(
+        model=model, run=_runner(model, "5.0"), policy=policy, opening_disallowed_interest="10"
+    )
+    assert direct.tax.periods[0].deduction.carried_in == money("10")
+    assert direct.total_shield == levered_schedule(
+        structure(model, "5.0"), model, policy=policy, opening_disallowed_interest="10"
+    ).total_shield

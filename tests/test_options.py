@@ -586,13 +586,6 @@ OUTSTANDING = frozenset(
         "Recapitalisation.of(label=)",
         "Tranche.undrawn_at(index=)",
         "contractual_profile(basis=)",
-        "levered_schedule(opening_cash=)",
-        "levered_schedule(opening_ebitda=)",
-        "levered_tax_for_model(opening_carryforward=)",
-        "levered_tax_for_model(opening_disallowed_interest=)",
-        "solve_levered(max_iterations=)",
-        "solve_levered(opening_disallowed_interest=)",
-        "solve_levered(tolerance=)",
         "trailing_window(months=)",
     }
 )
