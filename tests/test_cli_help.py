@@ -7,7 +7,9 @@ through ``%``-formatting so that ``%(default)s`` works, which makes a literal
 per cent sign a conversion specifier: ``20% in cash`` is read as ``%i``,
 handed a dict of parameters, and raises ``TypeError``. Nothing else notices,
 because the commands themselves never render their help. Only ``--help`` is
-broken, which is the first thing anybody types.
+broken, which is the first thing anybody types. (From Python 3.14 argparse
+checks the string when the argument is added, so there the whole command line
+breaks; see the negative control below.)
 
 The second is that help text can simply be absent. An option that prints its
 flag name and its choices and nothing else tells the reader what values are
@@ -22,6 +24,7 @@ from __future__ import annotations
 
 import argparse
 import io
+import sys
 from collections.abc import Iterator
 from contextlib import redirect_stdout
 
@@ -102,13 +105,26 @@ def test_every_argument_has_help(path: tuple[str, ...]) -> None:
 def test_a_literal_per_cent_sign_would_be_caught() -> None:
     """The sweep above is only a guard if a bad string really fails it.
 
-    Built here rather than left to trust: the same expansion argparse performs
-    at display time, on the string that breaks it.
+    Built here rather than left to trust: the same expansion argparse performs,
+    on the string that breaks it.
+
+    Where it fails depends on the interpreter. Up to 3.13 the expansion runs
+    only at display time, so ``add_argument`` accepts the string and
+    ``format_help`` raises ``TypeError``. From 3.14 argparse expands the string
+    as the argument is added and raises ``ValueError`` there. That moves the
+    failure from ``--help`` to building the parser, which every command does,
+    so on 3.14 the same typo breaks the whole command line rather than only its
+    help. Each branch pins the step that fails as well as the exception, so a
+    change in either is noticed rather than absorbed.
     """
     broken = argparse.ArgumentParser(prog="broken", add_help=True)
-    broken.add_argument("--cash", help="20% in cash")
-    with pytest.raises(TypeError):
-        broken.format_help()
+    if sys.version_info >= (3, 14):
+        with pytest.raises(ValueError, match="badly formed help string"):
+            broken.add_argument("--cash", help="20% in cash")
+    else:
+        broken.add_argument("--cash", help="20% in cash")
+        with pytest.raises(TypeError):
+            broken.format_help()
 
     # And the escaped form renders, with the sign still in it.
     fixed = argparse.ArgumentParser(prog="fixed", add_help=True)
