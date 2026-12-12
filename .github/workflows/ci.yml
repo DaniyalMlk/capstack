@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.11", "3.12", "3.13"]
+        python-version: ["3.11", "3.12", "3.13", "3.14"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -94,10 +94,12 @@ jobs:
           PY
       # Every command's --help, against the artefact that would be installed.
       # argparse expands help strings through %-formatting at display time, so
-      # a literal per cent sign raises TypeError there and nowhere else: a
-      # suite exercises the commands and the commands work. Only --help is
-      # broken, and it is the first thing anybody types. This model is written
-      # in percentages, so the next help string is a likely place for one.
+      # up to Python 3.13 a literal per cent sign raises TypeError there and
+      # nowhere else: a suite exercises the commands and the commands work.
+      # Only --help is broken, and it is the first thing anybody types. (3.14
+      # checks the string when the argument is added, so there every command
+      # fails; this job runs on 3.11, where only --help would.) This model is
+      # written in percentages, so the next help string is a likely place for one.
       - name: Every command prints help
         run: |
           /tmp/check/bin/capstack --help > /dev/null
